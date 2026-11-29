@@ -216,3 +216,13 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Project
+.env.local
+.env.*.local
+private_data/*.parquet
+private_data/*.part
+private_data/by_instrument/
+/reports/
+.vscode/
+.DS_Store
