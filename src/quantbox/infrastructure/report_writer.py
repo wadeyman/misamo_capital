@@ -8,6 +8,7 @@ from pathlib import Path
 
 from quantbox.domain.report import BacktestReport
 from quantbox.infrastructure.charts import plot_report
+from quantbox.infrastructure.results import dated_path
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,15 +36,14 @@ def write_report(
 
     Args:
         report: Backtest report.
-        directory: Output folder, created if needed; existing files are replaced.
+        directory: Results folder; same-day files are replaced.
         settings: Run configuration recorded with the metrics for reproducibility.
             A ``benchmark`` entry labels the chart.
     """
-    directory.mkdir(parents=True, exist_ok=True)
     files = ReportFiles(
-        chart=directory / "equity_curve.png",
-        series=directory / "series.parquet",
-        metrics=directory / "metrics.json",
+        chart=dated_path(directory, "equity", "png"),
+        series=dated_path(directory, "series", "parquet"),
+        metrics=dated_path(directory, "metrics", "json"),
     )
     benchmark = settings.get("benchmark")
     plot_report(report, files.chart, None if benchmark is None else str(benchmark))

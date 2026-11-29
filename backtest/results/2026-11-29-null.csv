@@ -1,0 +1,19 @@
+measure,real,null_mean,null_p05,null_p95,share_of_null_at_or_above_real
+"distance: selected, all: candidates",100.0,100.0,100.0,100.0,1.0
+"distance: selected, all: reversion rate",0.42063492063492064,0.4694449018843146,0.37359345968041624,0.565520067834935,0.815
+"distance: selected, passes both filters: candidates",99.0,87.795,80.0,94.0,0.0
+"distance: selected, passes both filters: reversion rate",0.424,0.48266077161643145,0.38675976088174857,0.5806909174102036,0.885
+"distance: baseline, all: candidates",100.0,100.0,100.0,100.0,1.0
+"distance: baseline, all: reversion rate",0.2222222222222222,0.32966798532318364,0.22010634762379527,0.4364632627646326,0.945
+"distance: baseline, passes both filters: candidates",46.0,50.45,41.0,60.04999999999998,0.785
+"distance: baseline, passes both filters: reversion rate",0.28,0.38474369572789796,0.2564102564102564,0.5238095238095238,0.9
+distance: selected minus baseline reversion rate,0.19841269841269843,0.13977691656113092,0.0015411588411588027,0.2618282948510928,0.24
+"johansen: selected, all: candidates",119.0,63.23,31.0,108.19999999999993,0.02
+"johansen: selected, all: reversion rate",0.5619469026548672,0.5557489021599986,0.41408651734738694,0.6943999655647383,0.49
+"johansen: selected, passes both filters: candidates",118.0,62.605,31.0,107.09999999999997,0.015
+"johansen: selected, passes both filters: reversion rate",0.5644444444444444,0.5565178683514788,0.41810115350488025,0.6944356390807199,0.485
+"johansen: baseline, all: candidates",201.0,256.77,211.8,289.0,0.985
+"johansen: baseline, all: reversion rate",0.5236593059936908,0.5332219666211158,0.42898059542796385,0.6355027406646112,0.55
+"johansen: baseline, passes both filters: candidates",200.0,251.9,211.8,284.04999999999995,0.975
+"johansen: baseline, passes both filters: reversion rate",0.5236593059936908,0.5352375158613805,0.4340661944536123,0.6355027406646112,0.56
+johansen: selected minus baseline reversion rate,0.038287596661176426,0.022526935538882888,-0.12553522706701895,0.15166809710813575,0.45

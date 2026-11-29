@@ -1,8 +1,31 @@
 # quantbox
 
 First slice of the research factory described in [PIPELINE.md](PIPELINE.md): market data
-(layer 1) and backtesting (part of layer 4). Earlier work, including the xU3O8 research notebook and
-the pricing service scaffold, is in [archive/](archive/).
+(layer 1), backtesting (part of layer 4) and a discovery screen for distance and Johansen spreads. The
+earlier xU3O8 research notebook is in [archive/](archive/). Changes are logged in
+[SYS_UPDATES.md](SYS_UPDATES.md).
+
+## Results and findings
+
+| Looking for | Go to |
+|---|---|
+| Conclusions and ideas (**start here**, newest file) | [backtest/reports/](backtest/reports/) |
+| Result tables and graphs | [backtest/results/](backtest/results/) |
+
+Every file in both folders is named `yyyy-mm-dd-<name>`, where the name is one or two words.
+
+| File in `backtest/results/` | Contents | Made by |
+|---|---|---|
+| `distance.csv`, `johansen.csv` | Every candidate spread and its measures | `quantbox screen` |
+| `null.csv` | Real results beside chance | `python research/null_control.py` |
+| `reversion.png`, `windows.png`, `drift.png`, `spreads.png` | Screen charts | `quantbox analyse` |
+| `spreads-2.png` to `spreads-7.png` | The next strongest spreads, three per method per file | `quantbox analyse` |
+| `equity.png`, `series.parquet`, `metrics.json` | One backtest | `quantbox backtest` |
+
+Running a command twice on one day replaces that day's file.
+
+Findings pages are written by hand: add `backtest/reports/yyyy-mm-dd-findings.md` for each day with
+something to conclude. Say what was built or tested and what you concluded, with only the numbers needed.
 
 ## Setup
 
@@ -54,12 +77,12 @@ for chunk in store.iter_batches(batch_rows=100_000):   # data larger than memory
 ```bash
 quantbox backtest --instruments BTCUSDT --benchmark BTCUSDT --timeframe 1h
 quantbox backtest --instruments BTCUSDT,ETHUSDT,SOLUSDT --strategy equal --window 1D
-quantbox backtest --instruments ETHUSDT --fast 12 --slow 48 --short --out reports/eth_ma
+quantbox backtest --instruments ETHUSDT --fast 12 --slow 48 --short
 ```
 
-Each run writes `equity_curve.png` (equity, drawdown, rolling return, rolling volatility),
+Each run writes dated `equity.png` (equity, drawdown, rolling return, rolling volatility),
 `series.parquet` (the same values as a table) and `metrics.json` (metrics and run settings) to
-`--out`, default `reports/latest`, replacing earlier files there.
+`--out`, default `backtest/results`.
 
 ### Any timeframe
 
@@ -93,6 +116,10 @@ The market series must use the same bar size as the strategy. Ratios that are un
 
 ### Writing a strategy
 
+Backtest strategies live in
+[src/quantbox/domain/strategies.py](src/quantbox/domain/strategies.py): equal weight and moving-average
+crossover so far. Distance and Johansen are only screens (below), not yet strategies.
+
 Any object with a `name` and `target_weights(prices) -> weights` works:
 
 ```python
@@ -108,15 +135,43 @@ report = build_report(run_backtest(closes, Reversal()))
 Use only data up to each row; the engine adds the one-bar delay but cannot detect look-ahead
 inside a strategy.
 
+## Discovery screen
+
+```bash
+quantbox screen distance          # walk-forward screen of distance pairs
+quantbox screen johansen          # walk-forward screen of 3-asset Johansen baskets
+python research/null_control.py   # same screens on sign-flipped prices (about 3 minutes)
+quantbox analyse                  # chart the newest results of the three runs above
+```
+
+Specs are in [research/STRATEGIES.md](research/STRATEGIES.md). The screen never loads the last
+6 days (holdout) and does not simulate trades. `research/trials.csv` logs every screen run, including
+failures, and every completed null-control run. `analyse` needs results from all three runs and the data
+file that was screened (`--data`).
+
+| Code | Does |
+|---|---|
+| [domain/distance.py](src/quantbox/domain/distance.py) | Ranks pairs by distance |
+| [domain/johansen.py](src/quantbox/domain/johansen.py) | Cointegration test and basket weights |
+| [domain/spreads.py](src/quantbox/domain/spreads.py) | Half-life, z-score, filters |
+| [services/screening.py](src/quantbox/services/screening.py) | Walk-forward windows and the spec |
+| [domain/analysis.py](src/quantbox/domain/analysis.py), [infrastructure/screen_charts.py](src/quantbox/infrastructure/screen_charts.py) | Result summaries and charts |
+
 ## Layout
 
 ```
 src/quantbox/
-  domain/          pure logic: frequency, bars, returns, metrics, strategies, backtest, report
-  services/        ingestion and research use cases
-  infrastructure/  ClickHouse, parquet, charts, report files
+  domain/          pure logic: bars, metrics, strategies, backtest, spreads, screens, analysis
+  services/        ingestion, backtest, screening and analysis use cases
+  infrastructure/  ClickHouse, parquet, charts, result files, trial log
   cli.py           command line
+research/          walkthrough, specs, null control, trial log
+backtest/results/  result tables and graphs
+backtest/reports/  findings pages
+skills/            copies of AI-assistant skills: personal ones and those used here
 tests/
+private_data/      bar files (parquet files are not committed)
+archive/           earlier work
 ```
 
 Dependencies point inward: `cli -> services -> domain`; infrastructure implements the
@@ -125,8 +180,8 @@ interfaces in `domain/ports.py`.
 ## Checks
 
 ```bash
-ruff format src tests private_data
-ruff check src tests private_data
+ruff format src tests private_data research
+ruff check src tests private_data research
 mypy
 pytest
 ```

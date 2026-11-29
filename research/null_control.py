@@ -18,8 +18,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from quantbox.domain.analysis import DISTANCE, JOHANSEN, gap_label, measure_label
 from quantbox.domain.bars import INSTRUMENT_COLUMN, BarFilter, to_panel
 from quantbox.infrastructure.parquet_store import ParquetStore
+from quantbox.infrastructure.results import RESULTS_DIR, dated_path
 from quantbox.infrastructure.trial_ledger import Trial, append_trial
 from quantbox.services.screening import (
     BASELINE,
@@ -34,14 +36,13 @@ from quantbox.services.screening import (
 )
 
 DATA = Path("private_data/top100_5m_30d.parquet")
-OUTPUT = Path("research/reports/null_control.csv")
 LEDGER = Path("research/trials.csv")
 REPEATS = 200
 LOW_QUANTILE = 0.05
 HIGH_QUANTILE = 0.95
 SCREENERS: dict[str, WindowScreener] = {
-    "distance": distance_candidates,
-    "johansen": johansen_candidates,
+    DISTANCE: distance_candidates,
+    JOHANSEN: johansen_candidates,
 }
 
 
@@ -77,13 +78,13 @@ def measure(reader: FrameReader, last_bar: pd.Timestamp, spec: ScreenSpec) -> di
         summary = run_screen(reader, screener, first_bar, last_bar, spec).summary
         rates: dict[tuple[str, str], float] = {}
         for row in summary.to_dict("records"):
-            label = f"{method}: {row['group']}, {row['subset']}"
-            values[f"{label}: candidates"] = float(row["candidates"])
-            values[f"{label}: reversion rate"] = float(row["reversion_rate"])
-            rates[str(row["group"]), str(row["subset"])] = float(row["reversion_rate"])
-        values[f"{method}: selected minus baseline reversion rate"] = (
-            rates[SELECTED, EVERY] - rates[BASELINE, EVERY]
-        )
+            group, subset = str(row["group"]), str(row["subset"])
+            count = measure_label(method, group, subset, "candidates")
+            values[count] = float(row["candidates"])
+            rate = measure_label(method, group, subset, "reversion rate")
+            values[rate] = float(row["reversion_rate"])
+            rates[group, subset] = float(row["reversion_rate"])
+        values[gap_label(method)] = rates[SELECTED, EVERY] - rates[BASELINE, EVERY]
     return values
 
 
@@ -124,8 +125,7 @@ def main() -> None:
         synthetic = bars.assign(close=flip_returns(close, seed).to_numpy().ravel())
         draws.append(measure(FrameReader(synthetic), last_bar, spec))
     table = compare(real, pd.DataFrame(draws))
-    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
-    table.to_csv(OUTPUT, index=False)
+    table.to_csv(dated_path(RESULTS_DIR, "null", "csv"), index=False)
     append_trial(
         LEDGER,
         Trial(

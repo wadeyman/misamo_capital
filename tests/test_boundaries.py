@@ -19,6 +19,7 @@ from quantbox.config import DatabaseSettings, load_database_settings
 from quantbox.domain.ports import QueryParam
 from quantbox.infrastructure.clickhouse import ClickHouseClient, ClickHouseError, format_param
 from quantbox.infrastructure.parquet_store import write_indexed_parquet
+from quantbox.infrastructure.results import latest_path
 from quantbox.services.ingestion import UniverseSpec, ingest_top_liquid
 
 SETTINGS = DatabaseSettings("http://db.test:8123", "reader", "secret")
@@ -126,10 +127,11 @@ def test_cli_backtest_writes_report(parquet_path: Path, tmp_path: Path) -> None:
         ]
     )  # fmt: skip
     assert code == 0
-    assert (out / "equity_curve.png").stat().st_size > 0
-    series = pd.read_parquet(out / "series.parquet")
+    assert latest_path(out, "equity", "png").stat().st_size > 0
+    series = pd.read_parquet(latest_path(out, "series", "parquet"))
     assert {"equity", "drawdown", "rolling_return", "benchmark_equity"} <= set(series.columns)
-    metrics = json.loads((out / "metrics.json").read_text(encoding="utf-8"))["metrics"]
+    saved = latest_path(out, "metrics", "json").read_text(encoding="utf-8")
+    metrics = json.loads(saved)["metrics"]
     assert {"sharpe", "calmar", "max_drawdown"} <= set(metrics)
     assert "treynor" in metrics["benchmark"]
 

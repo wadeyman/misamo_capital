@@ -13,6 +13,7 @@ from quantbox.domain.bars import BarFilter
 from quantbox.domain.distance import normalise, rank_pairs
 from quantbox.domain.johansen import johansen_fit
 from quantbox.domain.spreads import Excursions, count_excursions, fit_ou
+from quantbox.infrastructure.results import latest_path
 from quantbox.services.screening import (
     BasketGroup,
     ScreenResult,
@@ -269,5 +270,6 @@ def test_cli_screen_writes_candidates_and_logs(tmp_path: Path) -> None:
     arguments = ["screen", "distance", "--data", str(data), "--out", str(tmp_path)]
     assert main([*arguments, "--ledger", str(ledger)]) == 0
     selected_and_baseline_pairs = 6
-    assert len(pd.read_csv(tmp_path / "distance_candidates.csv")) == selected_and_baseline_pairs
+    candidates = pd.read_csv(latest_path(tmp_path, "distance", "csv"))
+    assert len(candidates) == selected_and_baseline_pairs
     assert pd.read_csv(ledger)["status"].tolist() == ["ok"]

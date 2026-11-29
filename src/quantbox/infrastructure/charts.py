@@ -24,9 +24,10 @@ LINE_WIDTH = 1.5
 FILL_ALPHA = 0.15
 
 
-def _style(axis: Axes, title: str) -> None:
+def style_axis(axis: Axes, title: str) -> None:
     """Apply the shared recessive axis styling."""
     axis.set_title(title, loc="left", fontsize=11, color=TEXT_PRIMARY)
+    axis.set_axisbelow(True)
     axis.grid(axis="y", color=GRID_COLOR, linewidth=0.8)
     axis.tick_params(colors=TEXT_SECONDARY, labelsize=9, length=0)
     for side in ("top", "right", "left"):
@@ -65,7 +66,7 @@ def plot_report(report: BacktestReport, destination: Path, benchmark_name: str |
         else market
     )
     _lines(equity_axis, series, "equity", (final, market_final))
-    _style(equity_axis, "Equity curve (account value, net of costs)")
+    style_axis(equity_axis, "Equity curve (account value, net of costs)")
     equity_axis.yaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{value:,.0f}"))
     equity_axis.legend(frameon=False, fontsize=9, labelcolor=TEXT_PRIMARY, loc="best")
 
@@ -73,14 +74,14 @@ def plot_report(report: BacktestReport, destination: Path, benchmark_name: str |
         series.index, series["drawdown"], 0.0, color=STRATEGY_COLOR, alpha=FILL_ALPHA
     )
     _lines(drawdown_axis, series, "drawdown", ("Strategy", market))
-    _style(drawdown_axis, "Drawdown from peak")
+    style_axis(drawdown_axis, "Drawdown from peak")
 
     _lines(return_axis, series, "rolling_return", ("Strategy", market))
     return_axis.axhline(0.0, color=TEXT_SECONDARY, linewidth=0.8)
-    _style(return_axis, f"Rolling return ({report.window_bars} bars)")
+    style_axis(return_axis, f"Rolling return ({report.window_bars} bars)")
 
     _lines(volatility_axis, series, "rolling_volatility", ("Strategy", market))
-    _style(volatility_axis, f"Rolling volatility, annualised ({report.window_bars} bars)")
+    style_axis(volatility_axis, f"Rolling volatility, annualised ({report.window_bars} bars)")
 
     for axis in (drawdown_axis, return_axis, volatility_axis):
         axis.yaxis.set_major_formatter(PercentFormatter(xmax=1.0))

@@ -9,6 +9,8 @@ Engle-Granger (3B) is deferred. The values below mirror `ScreenSpec` in
 - Do not load the holdout.
 - Log every run in `research/trials.csv`, including failures. Budget: 60 trials.
 - Do not edit the backtest engine or existing tests without approval.
+- Save results and charts in `backtest/results/` and findings pages in `backtest/reports/`, named
+  `yyyy-mm-dd-<name>` (one or two words).
 
 ## Shared
 

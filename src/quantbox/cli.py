@@ -12,6 +12,15 @@ import duckdb
 import pandas as pd
 
 from quantbox.config import DEFAULT_ENV_FILE, load_database_settings
+from quantbox.domain.analysis import (
+    DISTANCE,
+    JOHANSEN,
+    SpreadPath,
+    gap_label,
+    measure_label,
+    null_range,
+    window_reversion,
+)
 from quantbox.domain.backtest import (
     DEFAULT_CAPITAL,
     DEFAULT_FEE_BPS,
@@ -24,7 +33,20 @@ from quantbox.domain.strategies import EqualWeight, MovingAverageCrossover, Stra
 from quantbox.infrastructure.clickhouse import ClickHouseClient, ClickHouseError
 from quantbox.infrastructure.parquet_store import ParquetStore, write_indexed_parquet
 from quantbox.infrastructure.report_writer import write_report
+from quantbox.infrastructure.results import RESULTS_DIR, dated_path, latest_path
+from quantbox.infrastructure.screen_charts import (
+    plot_drift,
+    plot_reversion,
+    plot_spreads,
+    plot_windows,
+)
 from quantbox.infrastructure.trial_ledger import Trial, append_trial
+from quantbox.services.analysis import (
+    DEFAULT_EXAMPLES,
+    DEFAULT_PAGES,
+    example_spreads,
+    spread_pages,
+)
 from quantbox.services.ingestion import (
     DEFAULT_DAYS,
     DEFAULT_INTERVAL,
@@ -35,6 +57,8 @@ from quantbox.services.ingestion import (
 )
 from quantbox.services.research import BacktestRequest, run_research_backtest
 from quantbox.services.screening import (
+    BASELINE,
+    EVERY,
     FILTERED,
     SELECTED,
     ScreenSpec,
@@ -45,15 +69,13 @@ from quantbox.services.screening import (
 )
 
 DEFAULT_DATA = Path("private_data/top100_5m_30d.parquet")
-DEFAULT_REPORT_DIR = Path("reports/latest")
 DEFAULT_FAST = 20
 DEFAULT_SLOW = 100
 ALL_INSTRUMENTS = "all"
-DEFAULT_SCREEN_DIR = Path("research/reports")
 DEFAULT_LEDGER = Path("research/trials.csv")
 SCREENERS: dict[str, WindowScreener] = {
-    "distance": distance_candidates,
-    "johansen": johansen_candidates,
+    DISTANCE: distance_candidates,
+    JOHANSEN: johansen_candidates,
 }
 PERCENT_METRICS = frozenset(
     {
@@ -203,8 +225,7 @@ def _run_screen(args: argparse.Namespace) -> None:
         if summary.time_min is None or summary.time_max is None:
             raise ValueError(f"{args.data} has no time statistics")
         result = run_screen(store, SCREENERS[args.method], summary.time_min, summary.time_max, spec)
-        args.out.mkdir(parents=True, exist_ok=True)
-        destination = args.out / f"{args.method}_candidates.csv"
+        destination = dated_path(args.out, args.method, "csv")
         result.candidates.to_csv(destination, index=False)
         table = result.summary
         survivors = table[(table["group"] == SELECTED) & (table["subset"] == FILTERED)]
@@ -228,9 +249,61 @@ def _add_screen_command(commands: "argparse._SubParsersAction[argparse.ArgumentP
     screen = commands.add_parser("screen", help="walk-forward screen of spread candidates")
     screen.add_argument("method", choices=tuple(SCREENERS))
     screen.add_argument("--data", type=Path, default=DEFAULT_DATA)
-    screen.add_argument("--out", type=Path, default=DEFAULT_SCREEN_DIR)
+    screen.add_argument("--out", type=Path, default=RESULTS_DIR)
     screen.add_argument("--ledger", type=Path, default=DEFAULT_LEDGER)
     screen.set_defaults(handler=_run_screen)
+
+
+def _plot_spread_pages(ranked: Sequence[Sequence[SpreadPath]], results: Path) -> list[Path]:
+    """Save the strongest spreads as ``spreads``, then ``spreads-2`` and onwards."""
+    charts: list[Path] = []
+    for number, page in enumerate(spread_pages(ranked), 1):
+        name = "spreads" if number == 1 else f"spreads-{number}"
+        charts.append(dated_path(results, name, "png"))
+        plot_spreads(page, charts[-1])
+    return charts
+
+
+def _run_analyse(args: argparse.Namespace) -> None:
+    """Chart the newest screen and null-control results."""
+    store = ParquetStore(args.data)
+    last_bar = store.summary().time_max
+    if last_bar is None:
+        raise ValueError(f"{args.data} has no time statistics")
+    spec = ScreenSpec()
+    null = pd.read_csv(latest_path(args.results, "null", "csv"))
+    candidates = {
+        method: pd.read_csv(latest_path(args.results, method, "csv")) for method in SCREENERS
+    }
+    rates = [
+        null_range(null, measure_label(method, group, EVERY, "reversion rate"), method, group)
+        for method in SCREENERS
+        for group in (SELECTED, BASELINE)
+    ]
+    gaps = [null_range(null, gap_label(method), method, SELECTED) for method in SCREENERS]
+    count = DEFAULT_EXAMPLES * DEFAULT_PAGES
+    ranked = [
+        example_spreads(store, table, method, last_bar, spec, count)
+        for method, table in candidates.items()
+    ]
+    windows = {method: window_reversion(table) for method, table in candidates.items()}
+    names = ("reversion", "windows", "drift")
+    charts = {name: dated_path(args.results, name, "png") for name in names}
+    plot_reversion(rates, gaps, charts["reversion"])
+    plot_windows(windows, charts["windows"])
+    plot_drift(candidates, charts["drift"])
+    spread_charts = _plot_spread_pages(ranked, args.results)
+    for method, table in windows.items():
+        print(f"\n{method}\n{table.to_string()}")
+    print("\n" + "\n".join(str(path) for path in (*charts.values(), *spread_charts)))
+
+
+def _add_analyse_command(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
+    """Register the results visualisation command."""
+    analyse = commands.add_parser("analyse", help="chart the newest screening results")
+    analyse.add_argument("--data", type=Path, default=DEFAULT_DATA, help="the screened bars")
+    analyse.add_argument("--results", type=Path, default=RESULTS_DIR)
+    analyse.set_defaults(handler=_run_analyse)
 
 
 def _add_data_commands(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
@@ -284,7 +357,7 @@ def _add_backtest_command(commands: "argparse._SubParsersAction[argparse.Argumen
     run.add_argument("--capital", type=float, default=DEFAULT_CAPITAL)
     run.add_argument("--window", type=_window, help="rolling window: bars or e.g. 1D")
     run.add_argument("--risk-free", type=float, default=0.0, help="annual rate as a fraction")
-    run.add_argument("--out", type=Path, default=DEFAULT_REPORT_DIR)
+    run.add_argument("--out", type=Path, default=RESULTS_DIR)
     run.set_defaults(handler=_run_backtest)
 
 
@@ -296,6 +369,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_data_commands(commands)
     _add_backtest_command(commands)
     _add_screen_command(commands)
+    _add_analyse_command(commands)
     return parser
 
 
